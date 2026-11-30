@@ -1,0 +1,38 @@
+# Build artifacts
+build/
+build-*/
+dist/
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+*.EXE
+*.app
+
+# Package outputs & media
+*.zip
+*.tar.gz
+*.dmg
+*-checksums-sha256.txt
+
+# IDE / system / tooling
+.DS_Store
+.vscode/
+.idea/
+.venv/
+__pycache__/
+*.pyc
+
+# Runtime configuration and saves (keep local)
+boxranger.ini
+foxranger2.ini
+BOX.REF
+
+# Proprietary DOS game files and anything dumped from them
+boxrang/
+work/*
+!work/*.csv
+*.ppm
+*.wav
