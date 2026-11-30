@@ -139,52 +139,58 @@ static void frame_sync_wait(Cpu *c)
 }
 
 /* Konami code (cheat.c): infinite shield.  Each stage keeps the player's
- * shield in a far data segment, reached through a segment pointer in DGROUP
- * (`mov es, [ptr]; ... es:[off]`):
- *  - ST1: byte, shield units left, 6 = full; at 0 a life is lost and it resets
- *  - ST2..ST63: word, 4 = full, -1 per hit, some collisions set it to 0
- *    directly (ST42 183F).  The main loop calls the explosion routine `boom`
- *    while it is 0 (<= 0 in ST5); `boom` drops the ship 5 px per two frames,
- *    counting in the byte 0Dh above the shield, and at 6 takes a life.
- *    Pinning that counter instead freezes the explosion on screen forever.
- * The poll pins the shield at `full` so the HUD never shows damage, and
- * `boom` is hooked: an instant kill can zero the shield between two polls,
- * so with the cheat on the hook refills it and skips the explosion.
- * (The bonus stage FOX2B has no shield or lives.) */
+ * shield in a far data segment reached through a word in DGROUP
+ * (`mov es, [ptr]; ... es:[off]`): a word, full = BOX.REF's shield (6 on
+ * normal), 4B0h..4B6h while the ship explodes.  Two routines per stage:
+ *  - hit: returns at once if the shield is 0 or exploding, else flashes the
+ *    ship, subtracts 1 and calls `kill` when it reaches 0 (or exceeds 10)
+ *  - kill: starts the explosion (shield = 4B6h); also called directly by
+ *    terrain collisions (stg1 058D:2337)
+ * With the cheat on, `hit` first adds the 1 it is about to take, so the
+ * ship still flashes but keeps its shield, and `kill` does nothing. */
 typedef struct {
-    const char *prog; uint16_t seg_ptr, off; uint8_t full;
-    uint16_t boom_seg, boom_off; RecompFn boom;   /* ST2+: explosion routine */
+    const char *prog; uint16_t seg_ptr, off;
+    uint16_t hit_seg, hit_off; RecompFn hit;
+    uint16_t kill_seg, kill_off; RecompFn kill;
 } ShieldVar;
-static const ShieldVar g_shield_vars[] = { { NULL, 0, 0, 0, 0, 0, NULL } };
+static const ShieldVar g_shield_vars[] = {
+    { "stg1", 0x0E08, 0x284E, 0x0A8A, 0x0587, f_stg1_0A8A_0587, 0x0A8A, 0x052D, f_stg1_0A8A_052D },
+    { "stg2", 0x0E60, 0x28EA, 0x0B7F, 0x0508, f_stg2_0B7F_0508, 0x0B7F, 0x04AE, f_stg2_0B7F_04AE },
+    { "stg3", 0x0E48, 0x287C, 0x0AC1, 0x0504, f_stg3_0AC1_0504, 0x0AC1, 0x04AA, f_stg3_0AC1_04AA },
+    { "stg4", 0x0ECC, 0x27F8, 0x0A88, 0x050E, f_stg4_0A88_050E, 0x0A88, 0x04B4, f_stg4_0A88_04B4 },
+    { "stg5", 0x0D02, 0x17A2, 0x098A, 0x050A, f_stg5_098A_050A, 0x098A, 0x04B0, f_stg5_098A_04B0 },
+    { NULL, 0, 0, 0, 0, NULL, 0, 0, NULL }
+};
 static const ShieldVar *g_shield;
 static uint16_t g_shield_dgroup;
 
-static void fr2_infinite_shield(void)
+static void shield_hit(Cpu *c)
 {
-    if (!g_shield) return;
-    uint16_t seg = rd16(SEG(g_shield_dgroup), g_shield->seg_ptr);
-    if (!seg) return;
-    if (g_shield->boom) wr16(seg, g_shield->off, g_shield->full);   /* word: ST5 can go negative */
-    else wr8(seg, g_shield->off, g_shield->full);
+    if (cheat_is_infinite_shield()) {
+        uint16_t seg = rd16(SEG(g_shield_dgroup), g_shield->seg_ptr);
+        uint16_t v = rd16(seg, g_shield->off);
+        if (v >= 1 && v <= 10) wr16(seg, g_shield->off, (uint16_t)(v + 1));
+    }
+    g_shield->hit(c);
 }
 
-static void shield_boom(Cpu *c)
+static void shield_kill(Cpu *c)
 {
-    if (!cheat_is_infinite_shield()) { g_shield->boom(c); return; }
-    fr2_infinite_shield();
+    if (!cheat_is_infinite_shield()) { g_shield->kill(c); return; }
     c->sp = (uint16_t)(c->sp + 4);                        /* retf: no explosion */
 }
 
 static void register_natives(const char *name, uint32_t image_size)
 {
     cheat_fr2 = 1;
-    cheat_shield_fn = fr2_infinite_shield;
     g_shield = NULL;
     for (size_t i = 0; g_shield_vars[i].prog; i++)
         if (!strcmp(name, g_shield_vars[i].prog)) {
             const Fr2Module *m = fr2_module_find(name);
-            if (m) { g_shield = &g_shield_vars[i]; g_shield_dgroup = m->dgroup; }
-            if (m && g_shield->boom) far_register(g_shield->boom_seg, g_shield->boom_off, shield_boom, "shield_boom");
+            if (!m) break;
+            g_shield = &g_shield_vars[i]; g_shield_dgroup = m->dgroup;
+            far_register(g_shield->hit_seg, g_shield->hit_off, shield_hit, "shield_hit");
+            far_register(g_shield->kill_seg, g_shield->kill_off, shield_kill, "shield_kill");
         }
 
     g_fs = NULL;
