@@ -237,27 +237,21 @@ static const uint32_t g_theme[9] = {
     0xFF2E5A0E, 0xFFFFC800, 0xFFFFF060,     /* selected */
 };
 
-/* original pixel art of a green/yellow FR2-style fighter */
+/* original pixel art of the pink box helicopter (same as the app icon) */
 static const char *SHIP[] = {
-    "..........W..........",
-    ".........YWY.........",
-    ".........YGY.........",
-    "........gGCGg........",
-    "........gGCGg........",
-    ".......gGGCGGg.......",
-    ".......gGGGGGg.......",
-    "...Y...gGGYGGg...Y...",
-    "...Y..gGGGYGGGg..Y...",
-    "..YG..gGGGYGGGg..GY..",
-    "..YG.gGGGGGGGGGg.GY..",
-    "..YGgGGGGGGGGGGGgGY..",
-    ".YGGGGGGYGGGYGGGGGGY.",
-    "YGGGGGGYYGGGYYGGGGGGY",
-    "YGGGGGYYgGGGgYYGGGGGY",
-    "yYYYYYy.gGGGg.yYYYYYy",
-    "........gGGGg........",
-    ".......yYgGgYy.......",
-    ".......yY...Yy.......",
+    ".....................",
+    "..........K..........",
+    "..........K..........",
+    "...RRRRRRRRRRRRRRRR..",
+    "..RPPPPPPPPPPPPPPPPR.",
+    "..RPWPPPPPPPPBBBBBPR.",
+    "..RPPPPPPPPPPBbbWBPR.",
+    "WWRPPPPPPPPPPBbbbBPR.",
+    ".WRPPPPPPPPPPPBBBPPR.",
+    "WWRppppppppppppppppR.",
+    "...RRRRRRRRRRRRRRRR..",
+    ".....K.........K.....",
+    "...WWWWWWWWWWWWWWWW..",
 };
 
 static void put(uint32_t *fb, int x, int y, uint32_t c)
@@ -272,24 +266,21 @@ static void draw_ship(uint32_t *fb, int x0, int y0, int s, int frame)
         for (int c = 0; SHIP[r][c]; c++) {
             uint32_t col;
             switch (SHIP[r][c]) {
-            case 'G': col = 0xFF3FCF3F; break;
-            case 'g': col = 0xFF1E7A2A; break;
-            case 'Y': col = 0xFFFFD21E; break;
-            case 'y': col = 0xFFC08A10; break;
-            case 'C': col = 0xFF6FE8FF; break;
+            case 'P': col = 0xFFFF7AA8; break;
+            case 'p': col = 0xFFD84A7E; break;
+            case 'R': col = 0xFF8A1030; break;
+            case 'B': col = 0xFF1E3CC8; break;
+            case 'b': col = 0xFF4F8CFF; break;
             case 'W': col = 0xFFFFFFFF; break;
+            case 'K': col = 0xFF9A9AA8; break;
             default: continue;
             }
             for (int dy = 0; dy < s; dy++) for (int dx = 0; dx < s; dx++) put(fb, x0 + c * s + dx, y0 + r * s + dy, col);
         }
-    /* engine flames, flickering */
-    int len = 2 + (frame / 3) % 3;
-    for (int i = 0; i < len; i++) {
-        uint32_t col = i == 0 ? 0xFFFFFFA0 : i == 1 ? 0xFFFFC800 : 0xFFFF6A00;
-        for (int e = 0; e < 2; e++)
-            for (int dy = 0; dy < s; dy++) for (int dx = 0; dx < s; dx++)
-                put(fb, x0 + (8 + e * 4) * s + dx, y0 + (rows + i) * s + dy, col);
-    }
+    /* rotor, spinning: a full blade, then a short one */
+    int half = (frame / 3) % 2;
+    for (int c = half ? 6 : 1; c < (half ? 15 : 20); c++)
+        for (int dy = 0; dy < s; dy++) for (int dx = 0; dx < s; dx++) put(fb, x0 + c * s + dx, y0 + dy, 0xFFFFFFFF);
 }
 
 #define STARS 70
@@ -325,11 +316,8 @@ static int build_buttons(Btn *b, const LauncherConfig *cfg, const UiState *ui)
     B(236, 184, 110, 20, "PC SPEAKER", B_MUS_I);
     B(352, 184, 125, 20, "MT-32 (MIDI)", B_MUS_M);
     B(483, 184, 125, 20, "SC-55 (MIDI)", B_MUS_S);
-    B(130, 208, 160, 20, "SOUND BLASTER ON", B_VOICE_ON);
-    B(296, 208, 60, 20, "OFF", B_VOICE_OFF);
     B( 96, 234, 22, 18, "-", B_VM_DN);  B(156, 234, 22, 18, "+", B_VM_UP);
     B(296, 234, 22, 18, "-", B_VMU_DN); B(356, 234, 22, 18, "+", B_VMU_UP);
-    B(496, 234, 22, 18, "-", B_VV_DN);  B(556, 234, 22, 18, "+", B_VV_UP);
     B(130, 290, 40, 20, "1x", B_S1); B(175, 290, 40, 20, "2x", B_S2);
     B(220, 290, 40, 20, "3x", B_S3); B(265, 290, 40, 20, "4x", B_S4);
     B(310, 290, 60, 20, "FULL", B_SFULL);
@@ -410,14 +398,11 @@ static void draw(uint32_t *fb, const LauncherConfig *c, const UiState *ui, const
     retro_draw_panel(fb, CANV_W, CANV_H, 20, 160, 600, 100, C_PANEL_BD, C_PANEL_BG);
     retro_draw_text(fb, CANV_W, CANV_H, 30, 164, "SOUND", C_HEAD, 0);
     retro_draw_text(fb, CANV_W, CANV_H, 30, 186, "Music:", C_LABEL, 0);
-    retro_draw_text(fb, CANV_W, CANV_H, 30, 210, "Speech:", C_LABEL, 0);
-    retro_draw_text(fb, CANV_W, CANV_H, 362, 210, "MIDI devices: not yet emulated", C_DIM, 0);
+    retro_draw_text(fb, CANV_W, CANV_H, 130, 210, "MIDI plays through the built-in SoundFont", C_DIM, 0);
     retro_draw_text(fb, CANV_W, CANV_H, 30, 235, "Master", C_LABEL, 0);
     retro_draw_text(fb, CANV_W, CANV_H, 240, 235, "Music", C_LABEL, 0);
-    retro_draw_text(fb, CANV_W, CANV_H, 440, 235, "Voice", C_LABEL, 0);
     vol_bar(fb, 96, 234, c->volume_master);
     vol_bar(fb, 296, 234, c->volume_music);
-    vol_bar(fb, 496, 234, c->volume_voice);
 
     /* video & gameplay */
     retro_draw_panel(fb, CANV_W, CANV_H, 20, 268, 600, 144, C_PANEL_BD, C_PANEL_BG);

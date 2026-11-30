@@ -52,11 +52,47 @@ endif()
 # with a General MIDI SoundFont. Without it those modes are silent.
 # Cross builds would find the host's copy, so they need PKG_CONFIG_LIBDIR set
 # to the target's FluidSynth (e.g. <fluidsynth-win64>/lib/pkgconfig).
-find_package(PkgConfig QUIET)
-if (PKG_CONFIG_FOUND AND (NOT CMAKE_CROSSCOMPILING OR DEFINED ENV{PKG_CONFIG_LIBDIR}))
-  pkg_check_modules(FLUIDSYNTH IMPORTED_TARGET fluidsynth)
+# Release builds use FOX_FLUIDSYNTH_STATIC: FluidSynth built from source with
+# no glib and no drivers, linked in, so the game needs nothing installed.
+option(FOX_FLUIDSYNTH_STATIC "build FluidSynth from source and link it statically" OFF)
+if (FOX_FLUIDSYNTH_STATIC)
+  enable_language(CXX)
+  include(FetchContent)
+  set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+  set(osal cpp11 CACHE STRING "" FORCE)
+  foreach(o aufile dbus ipv6 jack ladspa libinstpatch libsndfile midishare network oss dsound
+            wasapi waveout winmidi sdl3 pulseaudio pipewire readline openmp systemd coreaudio
+            coremidi framework alsa native-dls)
+    set(enable-${o} OFF CACHE BOOL "" FORCE)
+  endforeach()
+  FetchContent_Declare(fluidsynth
+    URL https://github.com/FluidSynth/fluidsynth/archive/refs/tags/v2.5.4.tar.gz
+    URL_HASH SHA256=72f5720328fe44e2e5c67813885f0a6b4b004d048bd2eeeb0c0064074ebff530
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+  if (POLICY CMP0169)
+    cmake_policy(SET CMP0169 OLD)          # Populate + add_subdirectory: keeps EXCLUDE_FROM_ALL on CMake < 3.28
+  endif()
+  FetchContent_GetProperties(fluidsynth)
+  if (NOT fluidsynth_POPULATED)
+    FetchContent_Populate(fluidsynth)
+    add_subdirectory(${fluidsynth_SOURCE_DIR} ${fluidsynth_BINARY_DIR} EXCLUDE_FROM_ALL)
+  endif()
+  # its Windows version resource describes the DLL and needs windres: not for a static link
+  get_target_property(_fs_src libfluidsynth-OBJ SOURCES)
+  list(FILTER _fs_src EXCLUDE REGEX "\\.rc$")
+  set_target_properties(libfluidsynth-OBJ PROPERTIES SOURCES "${_fs_src}")
+  target_compile_options(libfluidsynth-OBJ PRIVATE -w)   # third-party code: its warnings are not ours
+  target_link_libraries(foxcore PUBLIC libfluidsynth)
+  target_compile_definitions(foxcore PRIVATE HAVE_FLUIDSYNTH)
+  set(FLUIDSYNTH_FOUND ON)
+else()
+  find_package(PkgConfig QUIET)
+  if (PKG_CONFIG_FOUND AND (NOT CMAKE_CROSSCOMPILING OR DEFINED ENV{PKG_CONFIG_LIBDIR}))
+    pkg_check_modules(FLUIDSYNTH IMPORTED_TARGET fluidsynth)
+  endif()
 endif()
-if (FLUIDSYNTH_FOUND)
+if (FOX_FLUIDSYNTH_STATIC)
+elseif (FLUIDSYNTH_FOUND)
   target_link_libraries(foxcore PUBLIC PkgConfig::FLUIDSYNTH)
   target_compile_definitions(foxcore PRIVATE HAVE_FLUIDSYNTH)
 else()
@@ -89,6 +125,46 @@ if (TARGET foxgame)
   target_link_libraries(boxrt PRIVATE foxgame)
 endif()
 target_link_libraries(boxrt PRIVATE fr2rt foxcore SDL2::SDL2)
+if (WIN32)                                         # exe icon (tools/generate_box_icon.py)
+  if (CMAKE_C_COMPILER MATCHES "zig")
+    target_link_options(boxrt PRIVATE ${CMAKE_SOURCE_DIR}/packaging/BoxRanger.rc)   # zig cc compiles .rc
+  else()
+    enable_language(RC)
+    target_sources(boxrt PRIVATE packaging/BoxRanger.rc)
+  endif()
+endif()
+
+# Box Ranger as a macOS app: same program, opens the launcher.  SDL2.framework
+# and the SoundFont are copied in; FluidSynth is linked in with FOX_FLUIDSYNTH_STATIC.
+if (APPLE)
+  add_executable(boxranger MACOSX_BUNDLE src/main_fr2.c packaging/BoxRanger.icns)
+  if (TARGET foxgame)
+    target_link_libraries(boxranger PRIVATE foxgame)
+  endif()
+  target_link_libraries(boxranger PRIVATE fr2rt foxcore SDL2::SDL2)
+  set_source_files_properties(packaging/BoxRanger.icns PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+  set_target_properties(boxranger PROPERTIES
+    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/packaging/Info.plist.in"
+    MACOSX_BUNDLE_BUNDLE_NAME "Box Ranger"
+    MACOSX_BUNDLE_EXECUTABLE_NAME "BoxRanger"
+    MACOSX_BUNDLE_BUNDLE_VERSION "1.0.0"
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "1.0.0"
+    MACOSX_BUNDLE_GUI_IDENTIFIER "com.secondsave.boxranger"
+    MACOSX_BUNDLE_ICON_FILE "BoxRanger.icns"
+    OUTPUT_NAME "BoxRanger"
+    BUILD_WITH_INSTALL_RPATH TRUE
+    INSTALL_RPATH "@executable_path/../Frameworks")
+  add_custom_command(TARGET boxranger POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_BUNDLE_DIR:boxranger>/Contents/Resources/soundfonts
+    COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/soundfonts/GeneralUser-GS.sf2 $<TARGET_BUNDLE_DIR:boxranger>/Contents/Resources/soundfonts/
+    COMMENT "Bundling the SoundFont into BoxRanger.app")
+  if (EXISTS "/Library/Frameworks/SDL2.framework")
+    add_custom_command(TARGET boxranger POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_BUNDLE_DIR:boxranger>/Contents/Frameworks
+      COMMAND ditto /Library/Frameworks/SDL2.framework $<TARGET_BUNDLE_DIR:boxranger>/Contents/Frameworks/SDL2.framework
+      COMMENT "Bundling SDL2.framework into BoxRanger.app")      # ditto keeps the framework's symlinks (codesign needs them)
+  endif()
+endif()
 
 # shared library for the Python differential tests (ctypes)
 add_library(foxrt_test SHARED tests/testhooks.c)
