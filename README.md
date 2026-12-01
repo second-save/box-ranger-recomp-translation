@@ -5,6 +5,8 @@ the Korean MS-DOS horizontal shooter, into native C with an English translation.
 chain (`BOX.EXE` → intro, menu, five stages, ending) runs as recompiled code on an SDL2 runtime, with
 Nuked-OPL3 FM music and Roland MT-32 / Sound Canvas music through FluidSynth.
 
+<p align="center"><img src="docs/screenshots/gameplay.gif" width="640" alt="Stage 1 gameplay"></p>
+
 | | |
 |:---:|:---:|
 | ![Title screen](docs/screenshots/title.png) | ![Stage 1](docs/screenshots/stage1.png) |
@@ -28,6 +30,8 @@ You need an installed copy of the original DOS game (the folder with `BOX.EXE`, 
    `~/Library/Application Support/BoxRanger/game` (macOS), `%APPDATA%\BoxRanger\game` (Windows),
    `~/.local/share/boxranger/game` (Linux).
 3. Choose your options and press **LAUNCH MISSION**.
+
+<p align="center"><img src="docs/screenshots/launcher.png" width="640" alt="The launcher, game files imported"></p>
 
 | Key | Action |
 |---|---|

@@ -192,6 +192,7 @@ int main(int argc, char **argv)
     LauncherConfig cfg;
     launcher_config_use("boxranger.ini", "BoxRanger");
     launcher_config_load(&cfg);
+    if (!strcmp(cfg.game_dir, "fox-ranger")) cfg.game_dir[0] = 0;   /* shared default is Fox Ranger's folder */
     if (launcher_shot) {
         if (game) snprintf(cfg.game_dir, sizeof cfg.game_dir, "%s", game);
         return fr2_launcher_snapshot(launcher_shot, &cfg) ? 1 : 0;
